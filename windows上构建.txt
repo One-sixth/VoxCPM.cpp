@@ -1,0 +1,5 @@
+cmake -B build-cuda -DVOXCPM_CUDA=ON -DVOXCPM_BUILD_BENCHMARK=OFF -DVOXCPM_BUILD_TESTS=OFF -DVOXCPM_ENABLE_MP3=ON -DVOXCPM_ENABLE_OPUS=ON
+cmake --build build-cuda -j16
+
+
+voxcpm_tts --model-path "E:\Software\LLM\VoxCPM2-GGUF\voxcpm2-q8_0-audiovae-f16.gguf" --prompt-audio "D:\Data\github_repo\Qwen3-ASR-GGUF\test_audio\asr_zh.wav" --prompt-text "1" --text "大家好，我是超级力量里面的钢铁侠" --output ./out.wav --backend cuda --threads 16 --inference-timesteps 10 --cfg-value 3.0
