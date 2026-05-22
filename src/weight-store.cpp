@@ -3,6 +3,7 @@
 #include "voxcpm/backend.h"
 
 #include <cstdio>
+#include <iostream>
 #include <vector>
 
 namespace voxcpm {
@@ -15,22 +16,28 @@ bool load_tensor_data(FILE* file,
                       ggml_tensor* tensor,
                       ggml_backend_buffer_t buffer) {
     if (!file || !gguf_ctx || !tensor || !buffer) {
+        std::cout << "Error! load_tensor_data failure because file or gguf_ctx or tensor or buffer is nullptr" << std::endl;
         return false;
     }
 
     const size_t offset = gguf_get_data_offset(gguf_ctx) + gguf_get_tensor_offset(gguf_ctx, tensor_idx);
     const size_t nbytes = ggml_nbytes(tensor);
 
-    if (fseek(file, static_cast<long>(offset), SEEK_SET) != 0) {
+    if (_fseeki64(file, static_cast<long long>(offset), SEEK_SET) != 0) {
+        std::cout << "Error! load_tensor_data failure because fseek failed, offset: " << offset << std::endl;
         return false;
     }
 
     if (ggml_backend_buffer_is_host(buffer)) {
-        return fread(tensor->data, 1, nbytes, file) == nbytes;
+        auto r = fread(tensor->data, 1, nbytes, file) == nbytes;
+        if (!r)
+            std::cout << "Error! load_tensor_data failure because fread 1 failed" << std::endl;
+        return r;
     }
 
     std::vector<uint8_t> temp(nbytes);
     if (fread(temp.data(), 1, nbytes, file) != nbytes) {
+        std::cout << "Error! load_tensor_data failure because fread 2 failed" << std::endl;
         return false;
     }
 
@@ -74,6 +81,7 @@ bool VoxCPMWeightStore::load_from_file(const std::string& gguf_path, VoxCPMBacke
         if (ggml_ctx_ptr) {
             ggml_free(ggml_ctx_ptr);
         }
+        std::cout << "Error! gguf_init_from_file failure" << std::endl;
         return false;
     }
 
@@ -81,6 +89,7 @@ bool VoxCPMWeightStore::load_from_file(const std::string& gguf_path, VoxCPMBacke
     if (!buffer) {
         gguf_free(gguf_ctx);
         ggml_free(ggml_ctx_ptr);
+        std::cout << "Error! ggml_backend_alloc_ctx_tensors failure" << std::endl;
         return false;
     }
     ggml_backend_buffer_set_usage(buffer, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
@@ -90,6 +99,7 @@ bool VoxCPMWeightStore::load_from_file(const std::string& gguf_path, VoxCPMBacke
         ggml_backend_buffer_free(buffer);
         gguf_free(gguf_ctx);
         ggml_free(ggml_ctx_ptr);
+        std::cout << "Error! fopen failure" << std::endl;
         return false;
     }
 
@@ -100,6 +110,7 @@ bool VoxCPMWeightStore::load_from_file(const std::string& gguf_path, VoxCPMBacke
         ggml_tensor* tensor = ggml_get_tensor(ggml_ctx_ptr, name);
         if (!tensor) {
             ok = false;
+            std::cout << "Error! ggml_get_tensor failure" << std::endl;
             break;
         }
         ok = load_tensor_data(file, gguf_ctx, i, tensor, buffer);
@@ -111,6 +122,7 @@ bool VoxCPMWeightStore::load_from_file(const std::string& gguf_path, VoxCPMBacke
         ggml_backend_buffer_free(buffer);
         gguf_free(gguf_ctx);
         ggml_free(ggml_ctx_ptr);
+        std::cout << "Error! load_tensor_data failure" << std::endl;
         return false;
     }
 

@@ -1227,7 +1227,28 @@ PreparedInputs prepare_inputs(const Options& options,
 }  // namespace
 }  // namespace voxcpm
 
-int main(int argc, char** argv) {
+#ifdef _WIN32
+#include <windows.h>
+#include <shellapi.h>
+
+int real_main(int argc, char** argv);
+
+int wmain(int argc, wchar_t* argv[]) {
+    std::vector<std::string> utf8_args;
+    std::vector<char*> utf8_argv;
+    for (int i = 0; i < argc; i++) {
+        int size = WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, nullptr, 0, nullptr, nullptr);
+        std::string s(size - 1, '\0');
+        WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, s.data(), size, nullptr, nullptr);
+        utf8_args.push_back(std::move(s));
+    }
+    for (auto& s : utf8_args) utf8_argv.push_back(s.data());
+    utf8_argv.push_back(nullptr);
+    return real_main(argc, utf8_argv.data());
+}
+#endif
+
+int real_main(int argc, char** argv) {
     using namespace voxcpm;
 
     try {
@@ -1297,8 +1318,8 @@ int main(int argc, char** argv) {
         const bool benchmark_ignore_stop = env_flag_enabled("VOXCPM_BENCHMARK_IGNORE_STOP");
         const bool disable_output_pool_final_decode = env_flag_enabled("VOXCPM_DISABLE_OUTPUT_POOL_FINAL_DECODE");
         const bool compare_output_pool_latent = env_flag_enabled("VOXCPM_COMPARE_OUTPUT_POOL_LATENT");
-        const int natural_max_len =
-            std::min(static_cast<int>(target_text_token_count * options.retry_badcase_ratio_threshold + 10.0f), 2000);
+        const int _natural_max_len_val = static_cast<int>(target_text_token_count * options.retry_badcase_ratio_threshold + 10.0f);
+        const int natural_max_len = (_natural_max_len_val < 2000) ? _natural_max_len_val : 2000;
         const int max_len = benchmark_decode_steps > 0 ? benchmark_decode_steps : natural_max_len;
         constexpr int kMinLen = 2;
         const auto model_start = std::chrono::steady_clock::now();
@@ -1308,7 +1329,7 @@ int main(int argc, char** argv) {
         int generated_frames = 0;
         int prepended_context_frames = 0;
 
-        const int max_attempts = options.retry_badcase ? std::max(1, options.retry_badcase_max_times) : 1;
+        const int max_attempts = options.retry_badcase ? ((options.retry_badcase_max_times > 1) ? options.retry_badcase_max_times : 1) : 1;
         for (int attempt = 0; attempt < max_attempts; ++attempt) {
             const int seq_len = static_cast<int>(prepared.full_text_tokens.size());
             std::cerr << "Running prefill, seq_len=" << seq_len << " (attempt " << (attempt + 1)
@@ -1339,9 +1360,10 @@ int main(int argc, char** argv) {
             if (options.stream) {
                 std::filesystem::create_directories(options.stream_dir);
                 const size_t frame_stride = static_cast<size_t>(patch_size) * feat_dim;
-                const int context_frames = (prepared.has_prompt_audio && prepared.prompt_audio_length > 0 && kStreamingPrefixLen > 1)
-                    ? std::min(kStreamingPrefixLen - 1, prepared.prompt_audio_length)
+                const int _context_frames_val = (prepared.has_prompt_audio && prepared.prompt_audio_length > 0 && kStreamingPrefixLen > 1)
+                    ? ((kStreamingPrefixLen - 1 < prepared.prompt_audio_length) ? (kStreamingPrefixLen - 1) : prepared.prompt_audio_length)
                     : 0;
+                const int context_frames = _context_frames_val;
                 if (context_frames > 0) {
                     const size_t context_offset = static_cast<size_t>(prepared.prompt_audio_length - context_frames) * frame_stride;
                     stream_recent_frames.insert(stream_recent_frames.end(),
@@ -1456,7 +1478,8 @@ int main(int argc, char** argv) {
                 state.output_pool != nullptr &&
                 state.output_pool->is_initialized() &&
                 state.audio_frame_count >= prepared.prompt_audio_length + generated_frames) {
-                const int frame_offset = std::max(0, prepared.prompt_audio_length - prepended_context_frames);
+                const int _frame_offset_val = prepared.prompt_audio_length - prepended_context_frames;
+                const int frame_offset = (_frame_offset_val > 0) ? _frame_offset_val : 0;
                 const std::vector<float> output_pool_frames =
                     state.output_pool->export_latent_seq_range_to_host(backend, frame_offset, total_frames);
                 const float latent_max_abs_diff = max_abs_diff(output_pool_frames, decode_frames);
@@ -1473,7 +1496,8 @@ int main(int argc, char** argv) {
                           << total_patches << " latent patches"
                           << " with " << decode_stateful_chunk_frames << " frame chunks...\n";
                 if (use_output_pool_final_audio_decode) {
-                    const int frame_offset = std::max(0, prepared.prompt_audio_length - prepended_context_frames);
+                    const int _frame_offset_val = prepared.prompt_audio_length - prepended_context_frames;
+                    const int frame_offset = (_frame_offset_val > 0) ? _frame_offset_val : 0;
                     waveform = decode_audio_stateful_from_output_pool(audio_vae,
                                                                       backend,
                                                                       *state.output_pool,
@@ -1502,7 +1526,8 @@ int main(int argc, char** argv) {
             if (waveform.empty()) {
                 std::vector<float> latent;
                 if (use_output_pool_final_audio_decode) {
-                    const int frame_offset = std::max(0, prepared.prompt_audio_length - prepended_context_frames);
+                    const int _frame_offset_val = prepared.prompt_audio_length - prepended_context_frames;
+                    const int frame_offset = (_frame_offset_val > 0) ? _frame_offset_val : 0;
                     latent = state.output_pool->export_audio_vae_latent_to_host(backend, frame_offset, total_frames);
                 } else {
                     latent = patch_major_to_latent(decode_frames, patch_size, feat_dim);

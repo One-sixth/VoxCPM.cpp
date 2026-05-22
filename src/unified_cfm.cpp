@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 
+#define M_PI_2     1.57079632679489661923   // pi/2
+
 namespace voxcpm {
 
 UnifiedCFM::UnifiedCFM(LocDiTModel& estimator, const CFMConfig& config)
